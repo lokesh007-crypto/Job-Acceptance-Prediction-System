@@ -5,10 +5,7 @@ import joblib
 import matplotlib.pyplot as plt
 import seaborn as sns
 
-# =====================================================
-# 1. LOAD DATA AND MODEL
-# =====================================================
-
+# Load data and model
 df = pd.read_csv("HR_job_accept_feature_engineering.csv")
 model = joblib.load("best_model.pkl")
 preprocessing = joblib.load("preprocessing.pkl")
@@ -19,21 +16,13 @@ st.set_page_config(
     layout="wide"
 )
 
-# =====================================================
-# 2. SESSION STATE
-# =====================================================
-
+# Session state
 if "page" not in st.session_state:
     st.session_state.page = "dashboard"
 
-
-# =====================================================
-# 3. CUSTOM CSS
-# =====================================================
-
+# Custom CSS
 st.markdown("""
 <style>
-
 .stApp {
     background: linear-gradient(135deg,#f4f7fb,#eaf0f8);
     color: #172b4d;
@@ -93,38 +82,22 @@ h2, h3 {
 [data-testid="stAlert"] {
     border-radius: 12px;
 }
-
 </style>
 """, unsafe_allow_html=True)
 
-
-# =====================================================
-# 4. REUSABLE FUNCTIONS
-# =====================================================
-
+# Reusable functions
 def show_chart(title, plot_function, insight):
-
     with st.container(border=True):
-
         st.subheader(title)
-
         fig, ax = plt.subplots(figsize=(6, 3.5))
-
         plot_function(ax)
-
         fig.tight_layout()
-
         st.pyplot(fig, use_container_width=True)
-
         plt.close(fig)
-
         st.markdown("**💡 Key Insight**")
-
         st.info(insight)
 
-
 def get_high_low(series, metric_name):
-
     series = series.dropna()
 
     if series.empty:
@@ -145,9 +118,7 @@ def get_high_low(series, metric_name):
         f"the lowest ({series.min():.1f}%)."
     )
 
-
 def percentage_insight(series, name):
-
     series = series.dropna()
 
     if series.empty:
@@ -169,23 +140,13 @@ def percentage_insight(series, name):
         f"This shows differences in placement outcomes across {name}."
     )
 
-
-# =====================================================
-# 5. PAGE 1 - HR ANALYTICS DASHBOARD
-# =====================================================
-
+# HR Analytics Dashboard
 if st.session_state.page == "dashboard":
 
     st.title("📊 HR Job Acceptance Prediction")
+    st.caption("Predicting whether a candidate will be placed.")
 
-    st.caption(
-        "Predicting whether a candidate will be placed."
-    )
-
-    # -------------------------------------------------
-    # SIDEBAR FILTERS
-    # -------------------------------------------------
-
+    # Sidebar filters
     st.sidebar.header("⚙️ Dashboard Filters")
 
     tiers = st.sidebar.multiselect(
@@ -216,12 +177,8 @@ if st.session_state.page == "dashboard":
         st.warning("No candidates match the selected filters.")
         st.stop()
 
-    # -------------------------------------------------
-    # FEATURE PREPARATION
-    # -------------------------------------------------
-
+    # Feature preparation
     if "interview_score" not in filtered.columns:
-
         filtered["interview_score"] = filtered[
             [
                 "technical_score",
@@ -231,7 +188,6 @@ if st.session_state.page == "dashboard":
         ].mean(axis=1)
 
     if "Academic_scores" not in filtered.columns:
-
         filtered["Academic_scores"] = filtered[
             [
                 "ssc_percentage",
@@ -245,10 +201,7 @@ if st.session_state.page == "dashboard":
         0: "Not Placed"
     })
 
-    # -------------------------------------------------
-    # KPI METRICS
-    # -------------------------------------------------
-
+    # KPI metrics
     st.header("📌 Key Performance Indicators")
 
     c1, c2, c3, c4 = st.columns(4)
@@ -277,10 +230,7 @@ if st.session_state.page == "dashboard":
 
     st.divider()
 
-    # =================================================
-    # 6. EDA FEATURE ENGINEERING
-    # =================================================
-
+    # EDA feature engineering
     filtered["Academic_band"] = pd.cut(
         filtered["Academic_scores"],
         [0, 60, 70, 80, 100],
@@ -310,12 +260,7 @@ if st.session_state.page == "dashboard":
         include_lowest=True
     )
 
-    # =================================================
-    # 7. CALCULATE INSIGHTS
-    # =================================================
-
-    # Insight 1: Academic placement rate
-
+    # Calculate insights
     academic_rate = (
         filtered.groupby(
             "Academic_band",
@@ -328,15 +273,12 @@ if st.session_state.page == "dashboard":
         "academic performance"
     )
 
-    # Insight 2: Skills match vs interview score
-
     skills_median = filtered.groupby(
         "skills_band",
         observed=False
     )["interview_score"].median().dropna()
 
     if not skills_median.empty:
-
         best_skills = skills_median.idxmax()
         worst_skills = skills_median.idxmin()
 
@@ -348,11 +290,8 @@ if st.session_state.page == "dashboard":
             "This helps understand how skills alignment relates "
             "to interview performance."
         )
-
     else:
         skills_insight = "Not enough data to compare skills groups."
-
-    # Insight 3: Certifications
 
     cert_pivot = pd.crosstab(
         filtered["cert_group"],
@@ -382,8 +321,6 @@ if st.session_state.page == "dashboard":
         "These are candidate counts, not placement percentages."
     )
 
-    # Insight 4: Company tier
-
     tier_rate = (
         filtered.groupby("company_tier")["placed"].mean() * 100
     )
@@ -393,8 +330,6 @@ if st.session_state.page == "dashboard":
         "company tier"
     )
 
-    # Insight 5: Experience
-
     experience_rate = (
         filtered.groupby("years_of_experience")["placed"].mean() * 100
     )
@@ -403,8 +338,6 @@ if st.session_state.page == "dashboard":
         experience_rate,
         "years of experience"
     )
-
-    # Insight 6: Interview performance
 
     interview_rate = (
         filtered.groupby(
@@ -418,38 +351,26 @@ if st.session_state.page == "dashboard":
         "interview performance"
     )
 
-    # =================================================
-    # 8. EDA VISUALIZATIONS WITH INSIGHTS
-    # =================================================
-
+    # EDA visualizations
     st.header("📊 EDA & ML Analytics")
-
-    # -------------------------------------------------
-    # CHART 1 & 2
-    # -------------------------------------------------
 
     c1, c2 = st.columns(2)
 
     with c1:
-
         show_chart(
             "📈 Placement Rate vs Academic Scores",
-
             lambda ax: (
                 academic_rate.plot(kind="bar", ax=ax),
                 ax.set_xlabel("Academic Band"),
                 ax.set_ylabel("Placement Rate (%)"),
                 ax.tick_params(axis="x", rotation=0)
             ),
-
             academic_insight
         )
 
     with c2:
-
         show_chart(
             "🎯 Skills Match vs Interview Score",
-
             lambda ax: (
                 sns.boxplot(
                     data=filtered,
@@ -460,20 +381,13 @@ if st.session_state.page == "dashboard":
                 ax.set_xlabel("Skills Band"),
                 ax.set_ylabel("Interview Score")
             ),
-
             skills_insight
         )
-
-    # -------------------------------------------------
-    # CHART 3 & 4
-    # -------------------------------------------------
 
     c1, c2 = st.columns(2)
 
     with c1:
-
         def certification_chart(ax):
-
             sns.countplot(
                 data=filtered,
                 x="cert_group",
@@ -481,7 +395,6 @@ if st.session_state.page == "dashboard":
                 order=["0", "1", "2", "3", "4+"],
                 ax=ax
             )
-
             ax.set_xlabel("Number of Certifications")
             ax.set_ylabel("Candidate Count")
 
@@ -492,31 +405,22 @@ if st.session_state.page == "dashboard":
         )
 
     with c2:
-
         show_chart(
             "🏢 Acceptance Rate by Company Tier",
-
             lambda ax: (
                 tier_rate.plot(kind="bar", ax=ax),
                 ax.set_xlabel("Company Tier"),
                 ax.set_ylabel("Acceptance Rate (%)"),
                 ax.tick_params(axis="x", rotation=0)
             ),
-
             tier_insight
         )
-
-    # -------------------------------------------------
-    # CHART 5 & 6
-    # -------------------------------------------------
 
     c1, c2 = st.columns(2)
 
     with c1:
-
         show_chart(
             "💼 Placement Rate by Years of Experience",
-
             lambda ax: (
                 experience_rate.plot(
                     kind="line",
@@ -526,97 +430,59 @@ if st.session_state.page == "dashboard":
                 ax.set_xlabel("Years of Experience"),
                 ax.set_ylabel("Placement Rate (%)")
             ),
-
             experience_insight
         )
 
     with c2:
-
         show_chart(
             "⭐ Placement Rate by Interview Performance",
-
             lambda ax: (
                 interview_rate.plot(kind="bar", ax=ax),
                 ax.set_xlabel("Interview Performance"),
                 ax.set_ylabel("Placement Rate (%)"),
                 ax.tick_params(axis="x", rotation=0)
             ),
-
             interview_insight
         )
 
-    # =================================================
-    # 9. CANDIDATE INFORMATION
-    # =================================================
-
+    # Candidate information
     st.divider()
-
     st.header("🧑‍💼 Candidate Information")
-
-    st.caption(
-        "Enter candidate details to predict the job outcome."
-    )
-
-    # Field configuration
+    st.caption("Enter candidate details to predict the job outcome.")
 
     fields = [
-
         ("age_years", "Age", "number", 21, 34, 25),
-
         ("gender", "Gender", "select", ["Male", "Female"]),
-
         ("ssc_percentage", "SSC Percentage", "number", 50.0, 95.0, 75.0),
-
         ("hsc_percentage", "HSC Percentage", "number", 50.0, 95.0, 75.0),
-
         ("degree_percentage", "Degree Percentage", "number", 55.0, 95.0, 75.0),
-
         ("degree_specialization", "Degree Specialization", "select",
          ["Computer Science", "Information Technology", "Electronics",
           "Mechanical", "Others"]),
-
         ("technical_score", "Technical Score", "number", 40.0, 100.0, 70.0),
-
         ("aptitude_score", "Aptitude Score", "number", 40.0, 100.0, 70.0),
-
         ("communication_score", "Communication Score", "number", 45.0, 100.0, 70.0),
-
         ("skills_match_percentage", "Skills Match Percentage", "number", 45.0, 100.0, 75.0),
-
         ("certifications_count", "Number of Certifications", "number", 0, 8, 1),
-
         ("internship_experience", "Internship Experience", "select", ["Yes", "No"]),
-
         ("years_of_experience", "Years of Experience", "number", 0, 5, 1),
-
         ("career_switch_willingness", "Career Switch Willingness", "select",
          ["Willing", "Not Willing"]),
-
         ("relevant_experience", "Relevant Experience", "select",
          ["Relevant", "Not Relevant"]),
-
         ("previous_ctc_lpa", "Previous CTC (LPA)", "number", 1.0, 14.0, 3.0),
-
         ("expected_ctc_lpa", "Expected CTC (LPA)", "number", 3.0, 15.0, 5.0),
-
         ("company_tier", "Company Tier", "select",
          ["Tier 1", "Tier 2", "Tier 3"]),
-
         ("job_role_match", "Job Role Match", "select",
          ["Matched", "Not Matched"]),
-
         ("competition_level", "Competition Level", "select",
          ["Low", "Medium", "High"]),
-
         ("bond_requirement", "Bond Requirement", "select",
          ["Required", "Not Required"]),
-
         ("notice_period_days", "Notice Period (Days)", "number", 0, 90, 0),
-
         ("layoff_history", "Layoff History", "select", ["Yes", "No"]),
-
         ("employment_gap_months", "Employment Gap (Months)", "number", 0, 18, 0),
-
         ("relocation_willingness", "Relocation Willingness", "select",
          ["Willing", "Not Willing"])
     ]
@@ -624,26 +490,20 @@ if st.session_state.page == "dashboard":
     input_data = {}
 
     with st.form("candidate_form"):
-
         columns = st.columns(3)
 
         for i, field in enumerate(fields):
-
             key, label, kind = field[:3]
 
             with columns[i % 3]:
-
                 if kind == "number":
-
                     input_data[key] = st.number_input(
                         label,
                         min_value=field[3],
                         max_value=field[4],
                         value=field[5]
                     )
-
                 else:
-
                     input_data[key] = st.selectbox(
                         label,
                         field[3]
@@ -654,17 +514,10 @@ if st.session_state.page == "dashboard":
             use_container_width=True
         )
 
-    # =================================================
-    # 10. ML PREDICTION
-    # =================================================
-
+    # ML prediction
     if submitted:
-
         try:
-
             X = pd.DataFrame([input_data])
-
-            # Derived features
 
             X["interview_score"] = X[
                 [
@@ -692,15 +545,10 @@ if st.session_state.page == "dashboard":
                 labels=["poor", "good", "excellent"]
             ).astype(str)
 
-            # Label encoding
-
             for col in preprocessing["label_cols"]:
-
                 X[col] = preprocessing["label_encoders"][col].transform(
                     X[col]
                 )
-
-            # One-hot encoding
 
             ohe_col = preprocessing["ohe_col"]
 
@@ -721,15 +569,11 @@ if st.session_state.page == "dashboard":
                 axis=1
             )
 
-            # Ordinal encoding
-
             X[preprocessing["ord_cols"]] = (
                 preprocessing["ordinal"].transform(
                     X[preprocessing["ord_cols"]]
                 )
             )
-
-            # Scaling
 
             X[preprocessing["num_cols"]] = (
                 preprocessing["scaler"].transform(
@@ -737,21 +581,14 @@ if st.session_state.page == "dashboard":
                 )
             )
 
-            # Feature column order
-
             X = X[preprocessing["feature_columns"]]
 
-            # Model prediction
-
             prediction = model.predict(X)[0]
-
             classes = list(model.classes_)
 
             probability = model.predict_proba(X)[0][
                 classes.index("Placed")
             ]
-
-            # Save result
 
             st.session_state.prediction = (
                 "Placed"
@@ -760,34 +597,20 @@ if st.session_state.page == "dashboard":
             )
 
             st.session_state.probability = probability
-
-            # Navigate to result page
-
             st.session_state.page = "result"
-
             st.rerun()
 
         except Exception as e:
-
             st.error(f"Prediction error: {e}")
 
-
-# =====================================================
-# 11. PAGE 2 - PREDICTION RESULT
-# =====================================================
-
+# Prediction result page
 elif st.session_state.page == "result":
 
     st.title("🤖 Job Prediction Result")
-
-    st.caption(
-        "HR Job Acceptance Prediction System"
-    )
-
+    st.caption("HR Job Acceptance Prediction System")
     st.divider()
 
     prediction = st.session_state.prediction
-
     probability = st.session_state.probability
 
     st.markdown(
@@ -796,18 +619,14 @@ elif st.session_state.page == "result":
     )
 
     with st.container(border=True):
-
         if prediction == "Placed":
-
             st.success("✅ Predicted Outcome: PLACED")
 
             st.markdown(
                 "<h1 style='text-align:center;color:#16a34a;'>PLACED</h1>",
                 unsafe_allow_html=True
             )
-
         else:
-
             st.warning("⚠️ Predicted Outcome: NOT PLACED")
 
             st.markdown(
@@ -816,7 +635,6 @@ elif st.session_state.page == "result":
             )
 
         st.divider()
-
         st.subheader("Estimated Placement Probability")
 
         st.metric(
@@ -834,7 +652,6 @@ elif st.session_state.page == "result":
     st.write("")
 
     c1, c2 = st.columns(2)
-
     c1.metric("Predicted Class", prediction)
 
     c2.metric(
@@ -843,14 +660,11 @@ elif st.session_state.page == "result":
     )
 
     st.divider()
-
     st.subheader("What would you like to do next?")
 
     if st.button(
         "⬅️ Back to HR Dashboard",d
         use_container_width=True
     ):
-
         st.session_state.page = "dashboard"
-
         st.rerun()
