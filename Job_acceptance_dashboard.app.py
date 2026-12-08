@@ -5,417 +5,852 @@ import joblib
 import matplotlib.pyplot as plt
 import seaborn as sns
 
-# Load the trained model and preprocessing objects and data
+# =====================================================
+# 1. LOAD DATA AND MODEL
+# =====================================================
+
 df = pd.read_csv("HR_job_accept_feature_engineering.csv")
 model = joblib.load("best_model.pkl")
 preprocessing = joblib.load("preprocessing.pkl")
 
-# Set up the Streamlit app
-
-st.set_page_config(page_title="HR_Job_Acceptance_Prediction", page_icon=":bar_chart:", layout="wide")
-st.title("HR Job Acceptance Prediction")
-st.write("Predicting whether a candidate will be placed.")
-
-# Sidebar filters
-st.sidebar.header("Filters")
-tiers = st.sidebar.multiselect("Company tier", sorted(df["company_tier"].unique()),
-                               default=sorted(df["company_tier"].unique()))
-comps = st.sidebar.multiselect("Competition level", sorted(df["competition_level"].unique()),
-                               default=sorted(df["competition_level"].unique()))
-exps = st.sidebar.multiselect("Experience group", sorted(df["experience_group"].unique()),
-                              default=sorted(df["experience_group"].unique()))
-
-df = df[df["company_tier"].isin(tiers)
-        & df["competition_level"].isin(comps)
-        & df["experience_group"].isin(exps)].copy()
-
-if df.empty:
-    st.warning("No candidates match the selected filters.")
-    st.stop()
-
-#metrics 
-col1, col2, col3, col4 = st.columns(4)
-col1.metric("Total Candidates", f"{len(df):,}")
-col2.metric("Placement Rate (%)", f"{df['placed'].mean() * 100:.1f}%")
-col3.metric("Job Acceptance Rate (%)", f"{df['placed'].mean() * 100:.1f}%")
-col4.metric("Offer Dropout Rate (%)", f"{(1 - df['placed'].mean()) * 100:.1f}%")
-
-col5, col6 = st.columns(2)
-col5.metric("Average Interview Score", f"{df['interview_score'].mean():.1f}")
-col6.metric("Average Skills Match %", f"{df['skills_match_percentage'].mean():.1f}")
-
-
-
-# DATA VISUALIZATION
-
-st.header("📊 EDA & ML Analytics")
-
-# Prepare target labels
-# Assumes placed: 1 = Placed, 0 = Not Placed
-df["status"] = df["placed"].map({
-    1: "Placed",
-    0: "Not Placed"
-})
-
-# Calculate interview score if it does not already exist
-if "interview_score" not in df.columns:
-    df["interview_score"] = df[
-        ["technical_score", "aptitude_score", "communication_score"]
-    ].mean(axis=1)
-
-# Create academic score from the available academic columns
-if "Academic_scores" not in df.columns:
-    df["Academic_scores"] = df[
-        ["ssc_percentage", "hsc_percentage", "degree_percentage"]
-    ].mean(axis=1)
-
-# Calculate academic bands
-df["Academic_band"] = pd.cut(
-    df["Academic_scores"],
-    bins=[0, 60, 70, 80, 100],
-    labels=["below_60", "60-70", "70-80", "80-100"],
-    include_lowest=True
+st.set_page_config(
+    page_title="HR Job Acceptance Prediction",
+    page_icon="📊",
+    layout="wide"
 )
 
-placement_rate = (
-    df.groupby("Academic_band", observed=False)["placed"].mean() * 100
-)
+# =====================================================
+# 2. SESSION STATE
+# =====================================================
 
-# Calculate skills bands
-df["skills_band"] = pd.cut(
-    df["skills_match_percentage"],
-    bins=[0, 60, 70, 80, 90, 100],
-    labels=["Below 60", "60-70", "70-80", "80-90", "90-100"],
-    include_lowest=True
-)
+if "page" not in st.session_state:
+    st.session_state.page = "dashboard"
 
-# Calculate certification groups
-df["cert_group"] = (
-    df["certifications_count"]
-    .clip(upper=4)
-    .astype(int)
-    .astype(str)
-    .replace("4", "4+")
-)
 
-# Calculate interview performance bands
-df["interview_band"] = pd.cut(
-    df["interview_score"],
-    bins=[0, 60, 70, 100],
-    labels=["Poor", "Average", "Good"],
-    include_lowest=True
-)
+# =====================================================
+# 3. CUSTOM CSS
+# =====================================================
 
+st.markdown("""
+<style>
 
-col1, col2 = st.columns(2)
+.stApp {
+    background: linear-gradient(135deg,#f4f7fb,#eaf0f8);
+    color: #172b4d;
+}
 
-with col1:
-    st.subheader(" Placement Rate vs Academic Scores")
+.block-container {
+    padding-top: 2rem;
+    max-width: 1500px;
+}
 
-    fig, ax = plt.subplots(figsize=(5, 3))
-    placement_rate.plot(kind="bar", ax=ax)
+h1 {
+    color: #142d4e !important;
+    font-weight: 800 !important;
+}
 
-    ax.set_xlabel("Academic Band")
-    ax.set_ylabel("Placement Rate (%)")
-    ax.tick_params(axis="x", rotation=0)
+h2, h3 {
+    color: #17365d !important;
+}
 
-    st.pyplot(fig, use_container_width=True)
-    plt.close(fig)
+[data-testid="stMetric"] {
+    background: white;
+    padding: 20px;
+    border-radius: 15px;
+    border: 1px solid #dce7f5;
+    box-shadow: 0 4px 15px rgba(30,64,120,.07);
+}
 
-with col2:
-    st.subheader("Skills Match vs Interview Score")
+[data-testid="stMetricValue"] {
+    color: #2563eb !important;
+    font-weight: 800;
+}
 
-    fig, ax = plt.subplots(figsize=(5, 3))
+[data-testid="stSidebar"] {
+    background: linear-gradient(180deg,#102a43,#173f65);
+}
 
-    sns.boxplot(
-        data=df,
-        x="skills_band",
-        y="interview_score",
-        ax=ax
-    )
+[data-testid="stSidebar"] * {
+    color: white !important;
+}
 
-    ax.set_xlabel("Skills Band")
-    ax.set_ylabel("Interview Score")
+.stButton > button, .stFormSubmitButton > button {
+    background: linear-gradient(90deg,#2563eb,#0ea5e9);
+    color: white;
+    border: none;
+    border-radius: 10px;
+    font-weight: 700;
+    padding: 12px;
+}
 
-    st.pyplot(fig, use_container_width=True)
-    plt.close(fig)
+[data-testid="stVerticalBlockBorderWrapper"] {
+    background: white;
+    border-radius: 15px;
+    border: 1px solid #dce7f5;
+    padding: 10px;
+}
 
+[data-testid="stAlert"] {
+    border-radius: 12px;
+}
 
-col1, col2 = st.columns(2)
+</style>
+""", unsafe_allow_html=True)
 
-with col1:
-    st.subheader("Placed and Not Placed by Certifications")
 
-    fig, ax = plt.subplots(figsize=(5, 3))
+# =====================================================
+# 4. REUSABLE FUNCTIONS
+# =====================================================
 
-    sns.countplot(
-        data=df,
-        x="cert_group",
-        hue="status",
-        order=["0", "1", "2", "3", "4+"],
-        ax=ax
-    )
+def show_chart(title, plot_function, insight):
 
-    ax.set_xlabel("Number of Certifications")
-    ax.set_ylabel("Candidate Count")
+    with st.container(border=True):
 
-    st.pyplot(fig, use_container_width=True)
-    plt.close(fig)
+        st.subheader(title)
 
-with col2:
-    st.subheader(" Acceptance Rate by Company Tier")
+        fig, ax = plt.subplots(figsize=(6, 3.5))
 
-    tier_rate = (
-        df.groupby("company_tier")["placed"].mean() * 100
-    )
+        plot_function(ax)
 
-    fig, ax = plt.subplots(figsize=(5, 3))
-    tier_rate.plot(kind="bar", ax=ax)
+        fig.tight_layout()
 
-    ax.set_xlabel("Company Tier")
-    ax.set_ylabel("Acceptance Rate (%)")
-    ax.tick_params(axis="x", rotation=0)
+        st.pyplot(fig, use_container_width=True)
 
-    st.pyplot(fig, use_container_width=True)
-    plt.close(fig)
+        plt.close(fig)
 
+        st.markdown("**💡 Key Insight**")
 
-col1, col2 = st.columns(2)
+        st.info(insight)
 
-with col1:
-    st.subheader("Placement Rate by Years of Experience")
 
-    experience_rate = (
-        df.groupby("years_of_experience")["placed"].mean() * 100
-    )
+def get_high_low(series, metric_name):
 
-    fig, ax = plt.subplots(figsize=(5, 3))
-    experience_rate.plot(kind="line", marker="o", ax=ax)
+    series = series.dropna()
 
-    ax.set_xlabel("Years of Experience")
-    ax.set_ylabel("Placement Rate (%)")
+    if series.empty:
+        return "Not enough data to identify a meaningful pattern."
 
-    st.pyplot(fig, use_container_width=True)
-    plt.close(fig)
+    highest = series.idxmax()
+    lowest = series.idxmin()
 
-with col2:
-    st.subheader("Placement Rate by Interview Performance")
-
-    interview_rate = (
-        df.groupby("interview_band", observed=False)["placed"].mean() * 100
-    )
-
-    fig, ax = plt.subplots(figsize=(5, 3))
-    interview_rate.plot(kind="bar", ax=ax)
-
-    ax.set_xlabel("Interview Performance")
-    ax.set_ylabel("Placement Rate (%)")
-    ax.tick_params(axis="x", rotation=0)
-
-    st.pyplot(fig, use_container_width=True)
-    plt.close(fig)
-
-    col1, col2 = st.columns(2)
-
-
-
-
-#create input fields for user to enter candidate information
-st.subheader("Candidate Information")
-
-age_years = st.number_input("Age", min_value=21, max_value=34, value=25,help ="Enter the candidate's age between 21 and 34 years.")
-gender = st.selectbox("Gender", options=["Male", "Female"])
-
-
-ssc_percentage = st.number_input(
-    "SSC Percentage", min_value=50.0, max_value=95.0, value=75.0, help="Enter the candidate's SSC percentage between 50% and 95%."
-)
-
-hsc_percentage = st.number_input(
-    "HSC Percentage", min_value=50.0, max_value=95.0, value=75.0, help="Enter the candidate's HSC percentage between 50% and 95%."
-)
-
-degree_percentage = st.number_input(
-    "Degree Percentage", min_value=55.0, max_value=95.0, value=75.0, help="Enter the candidate's degree percentage between 55% and 95%."
-)
-
-degree_specialization = st.selectbox(
-    "Degree Specialization",
-    ["Computer Science", "Information Technology",
-     "Electronics", "Mechanical", "Others"]
-)
-
-technical_score = st.number_input(
-    "Technical Score", min_value=40.0, max_value=100.0, value=70.0, help="Enter the candidate's technical score between 40 and 100."
-)
-
-aptitude_score = st.number_input(
-    "Aptitude Score", min_value=40.0, max_value=100.0, value=70.0, help="Enter the candidate's aptitude score between 40 and 100."
-)
-
-communication_score = st.number_input(
-    "Communication Score", min_value=45.0, max_value=100.0, value=70.0, help="Enter the candidate's communication score between 45 and 100."
-)
-
-skills_match_percentage = st.number_input(
-    "Skills Match Percentage",
-    min_value=45.0, max_value=100.0, value=75.0, help="Enter the candidate's skills match percentage between 45% and 100%."
-)
-
-certifications_count = st.number_input(
-    "Number of Certifications", min_value=0, max_value=8, value=1, help="Enter the number of certifications between 0 and 8."
-)
-
-internship_experience = st.selectbox(
-    "Internship Experience", ["Yes", "No"], help="Select whether the candidate has internship experience."  
-)
-
-years_of_experience = st.number_input(
-    "Years of Experience", min_value=0, max_value=5, value=1, help="Enter the number of years of experience between 0 and 5."
-)
-
-career_switch_willingness = st.selectbox(
-    "Career Switch Willingness", ["Willing", "Not Willing"], help="Select whether the candidate is willing to switch careers."
-)
-
-relevant_experience = st.selectbox(
-    "Relevant Experience", ["Relevant", "Not Relevant"], help="Select whether the candidate has relevant experience."
-)
-
-previous_ctc_lpa = st.number_input(
-    "Previous CTC (LPA)", min_value=1.0, max_value=14.0, value=3.0, help="Enter the candidate's previous CTC in LPA between 1.0 and 14.0."
-)
-
-expected_ctc_lpa = st.number_input(
-    "Expected CTC (LPA)", min_value=3.0, max_value=15.0, value=5.0, help="Enter the candidate's expected CTC in LPA between 3.0 and 15.0."
-)
-
-company_tier = st.selectbox(
-    "Company Tier", ["Tier 1", "Tier 2", "Tier 3"], help="Select the tier of the company."
-)
-
-job_role_match = st.selectbox(
-    "Job Role Match", ["Matched", "Not Matched"], help="Select whether the candidate's role matches the job description."
-)
-
-competition_level = st.selectbox(
-    "Competition Level", ["Low", "Medium", "High"], help="Select the competition level."
-)
-
-bond_requirement = st.selectbox(
-    "Bond Requirement", ["Required", "Not Required"], help="Select whether a bond is required."
-)
-
-notice_period_days = st.number_input(
-    "Notice Period (Days)", min_value=0, max_value=90, value=0, help="Enter the notice period in days between 0 and 90."
-)
-
-layoff_history = st.selectbox("Layoff History", ["Yes", "No"], help="Select whether the candidate has a layoff history.")
-
-employment_gap_months = st.number_input(
-    "Employment Gap (Months)", min_value=0, max_value=18, value=0, help="Enter the employment gap in months between 0 and 18."
-)
-
-relocation_willingness = st.selectbox(
-    "Relocation Willingness", ["Willing", "Not Willing"], help="Select whether the candidate is willing to relocate."
-)
-
-# Predict
-if st.button("Predict Job Outcome"):
-
-    input_data = pd.DataFrame([{
-        "age_years": age_years,
-        "gender": gender,
-        "ssc_percentage": ssc_percentage,
-        "hsc_percentage": hsc_percentage,
-        "degree_percentage": degree_percentage,
-        "degree_specialization": degree_specialization,
-        "technical_score": technical_score,
-        "aptitude_score": aptitude_score,
-        "communication_score": communication_score,
-        "skills_match_percentage": skills_match_percentage,
-        "certifications_count": certifications_count,
-        "internship_experience": internship_experience,
-        "years_of_experience": years_of_experience,
-        "career_switch_willingness": career_switch_willingness,
-        "relevant_experience": relevant_experience,
-        "previous_ctc_lpa": previous_ctc_lpa,
-        "expected_ctc_lpa": expected_ctc_lpa,
-        "company_tier": company_tier,
-        "job_role_match": job_role_match,
-        "competition_level": competition_level,
-        "bond_requirement": bond_requirement,
-        "notice_period_days": notice_period_days,
-        "layoff_history": layoff_history,
-        "employment_gap_months": employment_gap_months,
-        "relocation_willingness": relocation_willingness
-    }])
-
-    # 1. Derived features (same rules as the notebook)
-    input_data["interview_score"] = input_data[
-        ["technical_score", "aptitude_score", "communication_score"]
-    ].mean(axis=1)
-
-    input_data["experience_group"] = pd.cut(
-        input_data["years_of_experience"], [-np.inf, 0, 3, np.inf],
-        labels=["fresher", "junior", "senior"]
-    ).astype(str)
-
-    input_data["skills_level"] = pd.cut(
-        input_data["skills_match_percentage"], [-np.inf, 60, 80, np.inf],
-        labels=["low", "medium", "high"]
-    ).astype(str)
-
-    input_data["performance"] = pd.cut(
-        input_data["interview_score"], [-np.inf, 60.05, 76.53, np.inf],
-        labels=["poor", "good", "excellent"]
-    ).astype(str)
-
-    # 2. Label encoding
-    for col in preprocessing["label_cols"]:
-        input_data[col] = preprocessing["label_encoders"][col].transform(
-            input_data[col]
+    if highest == lowest:
+        return (
+            f"{highest} has the available highest and lowest "
+            f"{metric_name} of {series.max():.1f}%."
         )
 
-    # 3. One-hot encoding
-    ohe_col = preprocessing["ohe_col"]
-    ohe_values = preprocessing["ohe"].transform(input_data[[ohe_col]])
-
-    ohe_df = pd.DataFrame(
-        ohe_values,
-        columns=preprocessing["ohe"].get_feature_names_out([ohe_col]),
-        index=input_data.index
+    return (
+        f"{highest} has the highest {metric_name} "
+        f"({series.max():.1f}%), while {lowest} has "
+        f"the lowest ({series.min():.1f}%)."
     )
 
-    input_data = pd.concat(
-        [input_data.drop(columns=[ohe_col]), ohe_df],
-        axis=1
+
+def percentage_insight(series, name):
+
+    series = series.dropna()
+
+    if series.empty:
+        return "Not enough data to generate an insight."
+
+    highest = series.idxmax()
+    lowest = series.idxmin()
+
+    if highest == lowest:
+        return (
+            f"{highest} shows the available highest and lowest "
+            f"placement rate at {series.max():.1f}%."
+        )
+
+    return (
+        f"Candidates in {highest} have the highest placement rate "
+        f"at {series.max():.1f}%. The lowest placement rate is in "
+        f"{lowest} at {series.min():.1f}%. "
+        f"This shows differences in placement outcomes across {name}."
     )
 
-    # 4. Ordinal encoding
-    input_data[preprocessing["ord_cols"]] = preprocessing["ordinal"].transform(
-        input_data[preprocessing["ord_cols"]]
+
+# =====================================================
+# 5. PAGE 1 - HR ANALYTICS DASHBOARD
+# =====================================================
+
+if st.session_state.page == "dashboard":
+
+    st.title("📊 HR Job Acceptance Prediction")
+
+    st.caption(
+        "Predicting whether a candidate will be placed."
     )
 
-    # 5. Scaling
-    input_data[preprocessing["num_cols"]] = preprocessing["scaler"].transform(
-        input_data[preprocessing["num_cols"]]
+    # -------------------------------------------------
+    # SIDEBAR FILTERS
+    # -------------------------------------------------
+
+    st.sidebar.header("⚙️ Dashboard Filters")
+
+    tiers = st.sidebar.multiselect(
+        "Company Tier",
+        sorted(df["company_tier"].dropna().unique()),
+        default=sorted(df["company_tier"].dropna().unique())
     )
 
-    # 6. Same columns and order as training
-    preprocess = input_data[preprocessing["feature_columns"]]
+    comps = st.sidebar.multiselect(
+        "Competition Level",
+        sorted(df["competition_level"].dropna().unique()),
+        default=sorted(df["competition_level"].dropna().unique())
+    )
 
-    # 7. Predict
-    prediction = model.predict(preprocess)[0]
+    exps = st.sidebar.multiselect(
+        "Experience Group",
+        sorted(df["experience_group"].dropna().unique()),
+        default=sorted(df["experience_group"].dropna().unique())
+    )
 
-    classes = list(model.classes_)
-    probability = model.predict_proba(preprocess)[0][classes.index("Placed")]
+    filtered = df[
+        df["company_tier"].isin(tiers)
+        & df["competition_level"].isin(comps)
+        & df["experience_group"].isin(exps)
+    ].copy()
 
-    st.subheader("Prediction Result")
+    if filtered.empty:
+        st.warning("No candidates match the selected filters.")
+        st.stop()
 
-    if prediction == 1 or prediction == "Placed":
-        st.success("Predicted outcome: Placed")
+    # -------------------------------------------------
+    # FEATURE PREPARATION
+    # -------------------------------------------------
+
+    if "interview_score" not in filtered.columns:
+
+        filtered["interview_score"] = filtered[
+            [
+                "technical_score",
+                "aptitude_score",
+                "communication_score"
+            ]
+        ].mean(axis=1)
+
+    if "Academic_scores" not in filtered.columns:
+
+        filtered["Academic_scores"] = filtered[
+            [
+                "ssc_percentage",
+                "hsc_percentage",
+                "degree_percentage"
+            ]
+        ].mean(axis=1)
+
+    filtered["status"] = filtered["placed"].map({
+        1: "Placed",
+        0: "Not Placed"
+    })
+
+    # -------------------------------------------------
+    # KPI METRICS
+    # -------------------------------------------------
+
+    st.header("📌 Key Performance Indicators")
+
+    c1, c2, c3, c4 = st.columns(4)
+
+    metrics = [
+        ("Total Candidates", f"{len(filtered):,}"),
+        ("Placement Rate (%)", f"{filtered['placed'].mean()*100:.1f}%"),
+        ("Job Acceptance Rate (%)", f"{filtered['placed'].mean()*100:.1f}%"),
+        ("Offer Dropout Rate (%)", f"{(1-filtered['placed'].mean())*100:.1f}%")
+    ]
+
+    for col, (label, value) in zip([c1, c2, c3, c4], metrics):
+        col.metric(label, value)
+
+    c5, c6 = st.columns(2)
+
+    c5.metric(
+        "Average Interview Score",
+        f"{filtered['interview_score'].mean():.1f}"
+    )
+
+    c6.metric(
+        "Average Skills Match %",
+        f"{filtered['skills_match_percentage'].mean():.1f}"
+    )
+
+    st.divider()
+
+    # =================================================
+    # 6. EDA FEATURE ENGINEERING
+    # =================================================
+
+    filtered["Academic_band"] = pd.cut(
+        filtered["Academic_scores"],
+        [0, 60, 70, 80, 100],
+        labels=["below_60", "60-70", "70-80", "80-100"],
+        include_lowest=True
+    )
+
+    filtered["skills_band"] = pd.cut(
+        filtered["skills_match_percentage"],
+        [0, 60, 70, 80, 90, 100],
+        labels=["Below 60", "60-70", "70-80", "80-90", "90-100"],
+        include_lowest=True
+    )
+
+    filtered["cert_group"] = (
+        filtered["certifications_count"]
+        .clip(upper=4)
+        .astype(int)
+        .astype(str)
+        .replace("4", "4+")
+    )
+
+    filtered["interview_band"] = pd.cut(
+        filtered["interview_score"],
+        [0, 60, 70, 100],
+        labels=["Poor", "Average", "Good"],
+        include_lowest=True
+    )
+
+    # =================================================
+    # 7. CALCULATE INSIGHTS
+    # =================================================
+
+    # Insight 1: Academic placement rate
+
+    academic_rate = (
+        filtered.groupby(
+            "Academic_band",
+            observed=False
+        )["placed"].mean() * 100
+    )
+
+    academic_insight = percentage_insight(
+        academic_rate,
+        "academic performance"
+    )
+
+    # Insight 2: Skills match vs interview score
+
+    skills_median = filtered.groupby(
+        "skills_band",
+        observed=False
+    )["interview_score"].median().dropna()
+
+    if not skills_median.empty:
+
+        best_skills = skills_median.idxmax()
+        worst_skills = skills_median.idxmin()
+
+        skills_insight = (
+            f"The {best_skills} skills-match group has the highest "
+            f"median interview score ({skills_median.max():.1f}). "
+            f"The {worst_skills} group has the lowest median "
+            f"({skills_median.min():.1f}). "
+            "This helps understand how skills alignment relates "
+            "to interview performance."
+        )
+
     else:
-        st.warning("Predicted outcome: Not Placed")
+        skills_insight = "Not enough data to compare skills groups."
 
-    st.metric("Estimated Placement Probability", f"{probability:.1%}")
+    # Insight 3: Certifications
+
+    cert_pivot = pd.crosstab(
+        filtered["cert_group"],
+        filtered["status"]
+    ).reindex(
+        ["0", "1", "2", "3", "4+"],
+        fill_value=0
+    )
+
+    placed_counts = cert_pivot.get(
+        "Placed",
+        pd.Series(0, index=cert_pivot.index)
+    )
+
+    not_placed_counts = cert_pivot.get(
+        "Not Placed",
+        pd.Series(0, index=cert_pivot.index)
+    )
+
+    cert_insight = (
+        f"The {placed_counts.idxmax()} certification group has "
+        f"the highest number of placed candidates "
+        f"({placed_counts.max()}). "
+        f"The {not_placed_counts.idxmax()} certification group "
+        f"has the highest number of not-placed candidates "
+        f"({not_placed_counts.max()}). "
+        "These are candidate counts, not placement percentages."
+    )
+
+    # Insight 4: Company tier
+
+    tier_rate = (
+        filtered.groupby("company_tier")["placed"].mean() * 100
+    )
+
+    tier_insight = percentage_insight(
+        tier_rate,
+        "company tier"
+    )
+
+    # Insight 5: Experience
+
+    experience_rate = (
+        filtered.groupby("years_of_experience")["placed"].mean() * 100
+    )
+
+    experience_insight = percentage_insight(
+        experience_rate,
+        "years of experience"
+    )
+
+    # Insight 6: Interview performance
+
+    interview_rate = (
+        filtered.groupby(
+            "interview_band",
+            observed=False
+        )["placed"].mean() * 100
+    )
+
+    interview_insight = percentage_insight(
+        interview_rate,
+        "interview performance"
+    )
+
+    # =================================================
+    # 8. EDA VISUALIZATIONS WITH INSIGHTS
+    # =================================================
+
+    st.header("📊 EDA & ML Analytics")
+
+    # -------------------------------------------------
+    # CHART 1 & 2
+    # -------------------------------------------------
+
+    c1, c2 = st.columns(2)
+
+    with c1:
+
+        show_chart(
+            "📈 Placement Rate vs Academic Scores",
+
+            lambda ax: (
+                academic_rate.plot(kind="bar", ax=ax),
+                ax.set_xlabel("Academic Band"),
+                ax.set_ylabel("Placement Rate (%)"),
+                ax.tick_params(axis="x", rotation=0)
+            ),
+
+            academic_insight
+        )
+
+    with c2:
+
+        show_chart(
+            "🎯 Skills Match vs Interview Score",
+
+            lambda ax: (
+                sns.boxplot(
+                    data=filtered,
+                    x="skills_band",
+                    y="interview_score",
+                    ax=ax
+                ),
+                ax.set_xlabel("Skills Band"),
+                ax.set_ylabel("Interview Score")
+            ),
+
+            skills_insight
+        )
+
+    # -------------------------------------------------
+    # CHART 3 & 4
+    # -------------------------------------------------
+
+    c1, c2 = st.columns(2)
+
+    with c1:
+
+        def certification_chart(ax):
+
+            sns.countplot(
+                data=filtered,
+                x="cert_group",
+                hue="status",
+                order=["0", "1", "2", "3", "4+"],
+                ax=ax
+            )
+
+            ax.set_xlabel("Number of Certifications")
+            ax.set_ylabel("Candidate Count")
+
+        show_chart(
+            "🏆 Placed and Not Placed by Certifications",
+            certification_chart,
+            cert_insight
+        )
+
+    with c2:
+
+        show_chart(
+            "🏢 Acceptance Rate by Company Tier",
+
+            lambda ax: (
+                tier_rate.plot(kind="bar", ax=ax),
+                ax.set_xlabel("Company Tier"),
+                ax.set_ylabel("Acceptance Rate (%)"),
+                ax.tick_params(axis="x", rotation=0)
+            ),
+
+            tier_insight
+        )
+
+    # -------------------------------------------------
+    # CHART 5 & 6
+    # -------------------------------------------------
+
+    c1, c2 = st.columns(2)
+
+    with c1:
+
+        show_chart(
+            "💼 Placement Rate by Years of Experience",
+
+            lambda ax: (
+                experience_rate.plot(
+                    kind="line",
+                    marker="o",
+                    ax=ax
+                ),
+                ax.set_xlabel("Years of Experience"),
+                ax.set_ylabel("Placement Rate (%)")
+            ),
+
+            experience_insight
+        )
+
+    with c2:
+
+        show_chart(
+            "⭐ Placement Rate by Interview Performance",
+
+            lambda ax: (
+                interview_rate.plot(kind="bar", ax=ax),
+                ax.set_xlabel("Interview Performance"),
+                ax.set_ylabel("Placement Rate (%)"),
+                ax.tick_params(axis="x", rotation=0)
+            ),
+
+            interview_insight
+        )
+
+    # =================================================
+    # 9. CANDIDATE INFORMATION
+    # =================================================
+
+    st.divider()
+
+    st.header("🧑‍💼 Candidate Information")
+
+    st.caption(
+        "Enter candidate details to predict the job outcome."
+    )
+
+    # Field configuration
+
+    fields = [
+
+        ("age_years", "Age", "number", 21, 34, 25),
+
+        ("gender", "Gender", "select", ["Male", "Female"]),
+
+        ("ssc_percentage", "SSC Percentage", "number", 50.0, 95.0, 75.0),
+
+        ("hsc_percentage", "HSC Percentage", "number", 50.0, 95.0, 75.0),
+
+        ("degree_percentage", "Degree Percentage", "number", 55.0, 95.0, 75.0),
+
+        ("degree_specialization", "Degree Specialization", "select",
+         ["Computer Science", "Information Technology", "Electronics",
+          "Mechanical", "Others"]),
+
+        ("technical_score", "Technical Score", "number", 40.0, 100.0, 70.0),
+
+        ("aptitude_score", "Aptitude Score", "number", 40.0, 100.0, 70.0),
+
+        ("communication_score", "Communication Score", "number", 45.0, 100.0, 70.0),
+
+        ("skills_match_percentage", "Skills Match Percentage", "number", 45.0, 100.0, 75.0),
+
+        ("certifications_count", "Number of Certifications", "number", 0, 8, 1),
+
+        ("internship_experience", "Internship Experience", "select", ["Yes", "No"]),
+
+        ("years_of_experience", "Years of Experience", "number", 0, 5, 1),
+
+        ("career_switch_willingness", "Career Switch Willingness", "select",
+         ["Willing", "Not Willing"]),
+
+        ("relevant_experience", "Relevant Experience", "select",
+         ["Relevant", "Not Relevant"]),
+
+        ("previous_ctc_lpa", "Previous CTC (LPA)", "number", 1.0, 14.0, 3.0),
+
+        ("expected_ctc_lpa", "Expected CTC (LPA)", "number", 3.0, 15.0, 5.0),
+
+        ("company_tier", "Company Tier", "select",
+         ["Tier 1", "Tier 2", "Tier 3"]),
+
+        ("job_role_match", "Job Role Match", "select",
+         ["Matched", "Not Matched"]),
+
+        ("competition_level", "Competition Level", "select",
+         ["Low", "Medium", "High"]),
+
+        ("bond_requirement", "Bond Requirement", "select",
+         ["Required", "Not Required"]),
+
+        ("notice_period_days", "Notice Period (Days)", "number", 0, 90, 0),
+
+        ("layoff_history", "Layoff History", "select", ["Yes", "No"]),
+
+        ("employment_gap_months", "Employment Gap (Months)", "number", 0, 18, 0),
+
+        ("relocation_willingness", "Relocation Willingness", "select",
+         ["Willing", "Not Willing"])
+    ]
+
+    input_data = {}
+
+    with st.form("candidate_form"):
+
+        columns = st.columns(3)
+
+        for i, field in enumerate(fields):
+
+            key, label, kind = field[:3]
+
+            with columns[i % 3]:
+
+                if kind == "number":
+
+                    input_data[key] = st.number_input(
+                        label,
+                        min_value=field[3],
+                        max_value=field[4],
+                        value=field[5]
+                    )
+
+                else:
+
+                    input_data[key] = st.selectbox(
+                        label,
+                        field[3]
+                    )
+
+        submitted = st.form_submit_button(
+            "🚀 Predict Job Outcome",
+            use_container_width=True
+        )
+
+    # =================================================
+    # 10. ML PREDICTION
+    # =================================================
+
+    if submitted:
+
+        try:
+
+            X = pd.DataFrame([input_data])
+
+            # Derived features
+
+            X["interview_score"] = X[
+                [
+                    "technical_score",
+                    "aptitude_score",
+                    "communication_score"
+                ]
+            ].mean(axis=1)
+
+            X["experience_group"] = pd.cut(
+                X["years_of_experience"],
+                [-np.inf, 0, 3, np.inf],
+                labels=["fresher", "junior", "senior"]
+            ).astype(str)
+
+            X["skills_level"] = pd.cut(
+                X["skills_match_percentage"],
+                [-np.inf, 60, 80, np.inf],
+                labels=["low", "medium", "high"]
+            ).astype(str)
+
+            X["performance"] = pd.cut(
+                X["interview_score"],
+                [-np.inf, 60, 80, np.inf],
+                labels=["poor", "good", "excellent"]
+            ).astype(str)
+
+            # Label encoding
+
+            for col in preprocessing["label_cols"]:
+
+                X[col] = preprocessing["label_encoders"][col].transform(
+                    X[col]
+                )
+
+            # One-hot encoding
+
+            ohe_col = preprocessing["ohe_col"]
+
+            ohe_values = preprocessing["ohe"].transform(
+                X[[ohe_col]]
+            )
+
+            ohe_df = pd.DataFrame(
+                ohe_values,
+                columns=preprocessing["ohe"].get_feature_names_out(
+                    [ohe_col]
+                ),
+                index=X.index
+            )
+
+            X = pd.concat(
+                [X.drop(columns=[ohe_col]), ohe_df],
+                axis=1
+            )
+
+            # Ordinal encoding
+
+            X[preprocessing["ord_cols"]] = (
+                preprocessing["ordinal"].transform(
+                    X[preprocessing["ord_cols"]]
+                )
+            )
+
+            # Scaling
+
+            X[preprocessing["num_cols"]] = (
+                preprocessing["scaler"].transform(
+                    X[preprocessing["num_cols"]]
+                )
+            )
+
+            # Feature column order
+
+            X = X[preprocessing["feature_columns"]]
+
+            # Model prediction
+
+            prediction = model.predict(X)[0]
+
+            classes = list(model.classes_)
+
+            probability = model.predict_proba(X)[0][
+                classes.index("Placed")
+            ]
+
+            # Save result
+
+            st.session_state.prediction = (
+                "Placed"
+                if prediction == 1 or prediction == "Placed"
+                else "Not Placed"
+            )
+
+            st.session_state.probability = probability
+
+            # Navigate to result page
+
+            st.session_state.page = "result"
+
+            st.rerun()
+
+        except Exception as e:
+
+            st.error(f"Prediction error: {e}")
+
+
+# =====================================================
+# 11. PAGE 2 - PREDICTION RESULT
+# =====================================================
+
+elif st.session_state.page == "result":
+
+    st.title("🤖 Job Prediction Result")
+
+    st.caption(
+        "HR Job Acceptance Prediction System"
+    )
+
+    st.divider()
+
+    prediction = st.session_state.prediction
+
+    probability = st.session_state.probability
+
+    st.markdown(
+        "<h2 style='text-align:center;'>Candidate Prediction Summary</h2>",
+        unsafe_allow_html=True
+    )
+
+    with st.container(border=True):
+
+        if prediction == "Placed":
+
+            st.success("✅ Predicted Outcome: PLACED")
+
+            st.markdown(
+                "<h1 style='text-align:center;color:#16a34a;'>PLACED</h1>",
+                unsafe_allow_html=True
+            )
+
+        else:
+
+            st.warning("⚠️ Predicted Outcome: NOT PLACED")
+
+            st.markdown(
+                "<h1 style='text-align:center;color:#dc2626;'>NOT PLACED</h1>",
+                unsafe_allow_html=True
+            )
+
+        st.divider()
+
+        st.subheader("Estimated Placement Probability")
+
+        st.metric(
+            "Placement Probability",
+            f"{probability:.1%}"
+        )
+
+        st.progress(float(probability))
+
+        st.caption(
+            "Probability represents the model's estimated likelihood "
+            "of the Placed class."
+        )
+
+    st.write("")
+
+    c1, c2 = st.columns(2)
+
+    c1.metric("Predicted Class", prediction)
+
+    c2.metric(
+        "Not Placed Probability",
+        f"{1-probability:.1%}"
+    )
+
+    st.divider()
+
+    st.subheader("What would you like to do next?")
+
+    if st.button(
+        "⬅️ Back to HR Dashboard",d
+        use_container_width=True
+    ):
+
+        st.session_state.page = "dashboard"
+
+        st.rerun()
